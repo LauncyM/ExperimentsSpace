@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="vi">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trò Chơi Toán Học</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    .pulse-animation {
+      animation: pulse 0.5s ease-in-out;
+    }
+    
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.05);
+      }
+    }
+    
+    .shake-animation {
+      animation: shake 0.5s ease-in-out;
+    }
+    
+    @keyframes shake {
+      0%, 100% {
+        transform: translateX(0);
+      }
+      25% {
+        transform: translateX(-10px);
+      }
+      75% {
+        transform: translateX(10px);
+      }
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="w-full min-h-full m-0 p-0">
+  <div id="app" class="w-full min-h-full flex items-center justify-center p-8"></div>
+  <script>
+    const defaultConfig = {
+      background_color: "#4F46E5",
+      card_color: "#FFFFFF",
+      text_color: "#1F2937",
+      primary_button_color: "#10B981",
+      secondary_button_color: "#F59E0B",
+      font_family: "Inter",
+      font_size: 16,
+      game_title: "🎮 Trò Chơi Toán Học",
+      start_button_text: "Bắt đầu chơi",
+      submit_button_text: "Trả lời",
+      next_button_text: "Câu tiếp theo"
+    };
+
+    let gameState = {
+      screen: 'menu',
+      operation: null,
+      difficulty: null,
+      score: 0,
+      questionCount: 0,
+      currentQuestion: null,
+      userAnswer: '',
+      showResult: false,
+      isCorrect: false
+    };
+
+    function generateQuestion(operation, difficulty) {
+      let num1, num2, answer;
+      
+      switch(operation) {
+        case 'add':
+          // Phép cộng trong phạm vi 1000
+          num1 = Math.floor(Math.random() * 1000) + 1;
+          num2 = Math.floor(Math.random() * (1000 - num1)) + 1;
+          answer = num1 + num2;
+          return { num1, num2, operator: '+', answer };
+        case 'subtract':
+          // Phép trừ trong phạm vi 1000
+          num1 = Math.floor(Math.random() * 1000) + 1;
+          num2 = Math.floor(Math.random() * num1) + 1;
+          answer = num1 - num2;
+          return { num1, num2, operator: '-', answer };
+        case 'multiply':
+          // Nhân số có hai chữ số với số có một chữ số
+          num1 = Math.floor(Math.random() * 90) + 10; // 10-99 (hai chữ số)
+          num2 = Math.floor(Math.random() * 9) + 1; // 1-9 (một chữ số)
+          answer = num1 * num2;
+          return { num1, num2, operator: '×', answer };
+        case 'divide':
+          // Phép chia: số có hai chữ số chia cho số có một chữ số
+          num2 = Math.floor(Math.random() * 9) + 1; // Số chia từ 1-9 (một chữ số)
+answer = Math.floor(Math.random() * 11) + 1; // Kết quả từ 1-11
+          num1 = num2 * answer; // Đảm bảo num1 là số có hai chữ số (10-99)
+          // Đảm bảo num1 trong khoảng 10-99
+          if (num1 < 10) {
+            num1 = num2 * (Math.floor(Math.random() * 9) + 2); // Nhân với 2-10 để có số 2 chữ số
+            answer = num1 / num2;
+          }
+          return { num1, num2, operator: '÷', answer };
+      }
+    }
+
+    function startGame(operation, difficulty) {
+      gameState = {
+        screen: 'game',
+        operation,
+        difficulty,
+        score: 0,
+        questionCount: 0,
+        currentQuestion: generateQuestion(operation, difficulty),
+        userAnswer: '',
+        showResult: false,
+        isCorrect: false
+      };
+      render();
+    }
+
+    // Tạo âm thanh bằng Web Audio API
+    function playSound(isCorrect) {
+      try {
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        
+        if (isCorrect) {
+          // Âm thanh vui vẻ khi đúng
+          oscillator.frequency.setValueAtTime(523.25, audioContext.currentTime); // C5
+          oscillator.frequency.setValueAtTime(659.25, audioContext.currentTime + 0.1); // E5
+          oscillator.frequency.setValueAtTime(783.99, audioContext.currentTime + 0.2); // G5
+          gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.4);
+          oscillator.start(audioContext.currentTime);
+          oscillator.stop(audioContext.currentTime + 0.4);
+        } else {
+          // Âm thanh khi sai
+          oscillator.frequency.setValueAtTime(200, audioContext.currentTime);
+          oscillator.frequency.setValueAtTime(150, audioContext.currentTime + 0.15);
+          oscillator.type = 'sawtooth';
+          gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+          oscillator.start(audioContext.currentTime);
+          oscillator.stop(audioContext.currentTime + 0.3);
+        }
+      } catch (e) {
+        // Âm thanh không khả dụng
+        console.log('Audio not available');
+      }
+    }
+
+    function submitAnswer() {
+      if (gameState.userAnswer === '') return;
+      
+      const answer = parseInt(gameState.userAnswer);
+      gameState.isCorrect = answer === gameState.currentQuestion.answer;
+      
+      // Phát âm thanh
+      playSound(gameState.isCorrect);
+      
+      if (gameState.isCorrect) {
+        gameState.score += 10;
+      }
+      
+      gameState.questionCount++;
+      gameState.showResult = true;
+      render();
+    }
+
+    function nextQuestion() {
+gameState.currentQuestion = generateQuestion(gameState.operation, gameState.difficulty);
+      gameState.userAnswer = '';
+      gameState.showResult = false;
+      render();
+    }
+
+    function backToMenu() {
+      gameState = {
+        screen: 'menu',
+        operation: null,
+        difficulty: null,
+        score: 0,
+        questionCount: 0,
+        currentQuestion: null,
+        userAnswer: '',
+        showResult: false,
+        isCorrect: false
+      };
+      render();
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      const config = window.elementSdk?.config || defaultConfig;
+      
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseFontStack = 'system-ui, -apple-system, sans-serif';
+      const baseSize = config.font_size || defaultConfig.font_size;
+      
+      app.style.background = config.background_color || defaultConfig.background_color;
+      app.style.fontFamily = `${customFont}, ${baseFontStack}`;
+      
+      if (gameState.screen === 'menu') {
+        app.innerHTML = `
+          <div class="w-full max-w-2xl">
+            <div class="text-center mb-8 pulse-animation">
+              <h1 id="title" class="font-bold mb-4" style="font-size: ${baseSize * 2.5}px; color: ${config.card_color || defaultConfig.card_color}; font-family: ${customFont}, ${baseFontStack};">
+                ${config.game_title || defaultConfig.game_title}
+              </h1>
+              <p style="font-size: ${baseSize * 1.1}px; color: ${config.card_color || defaultConfig.card_color}; opacity: 0.9; font-family: ${customFont}, ${baseFontStack};">
+                Chọn phép tính và mức độ để bắt đầu
+              </p>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4 mb-6">
+              <button onclick="startGame('add', 'easy')" class="operation-btn p-6 rounded-2xl transition-all hover:scale-105 hover:shadow-xl" style="background: ${config.card_color || defaultConfig.card_color};">
+                <div style="font-size: ${baseSize * 2.5}px;">➕</div>
+                <div class="font-bold mt-2" style="font-size: ${baseSize * 1.1}px; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};">Phép cộng</div>
+                <div style="font-size: ${baseSize * 0.85}px; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.7; font-family: ${customFont}, ${baseFontStack};">Dễ</div>
+              </button>
+              
+              <button onclick="startGame('subtract', 'easy')" class="operation-btn p-6 rounded-2xl transition-all hover:scale-105 hover:shadow-xl" style="background: ${config.card_color || defaultConfig.card_color};">
+                <div style="font-size: ${baseSize * 2.5}px;">➖</div>
+<div class="font-bold mt-2" style="font-size: ${baseSize * 1.1}px; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};">Phép trừ</div>
+                <div style="font-size: ${baseSize * 0.85}px; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.7; font-family: ${customFont}, ${baseFontStack};">Dễ</div>
+              </button>
+              
+              <button onclick="startGame('multiply', 'medium')" class="operation-btn p-6 rounded-2xl transition-all hover:scale-105 hover:shadow-xl" style="background: ${config.card_color || defaultConfig.card_color};">
+                <div style="font-size: ${baseSize * 2.5}px;">✖️</div>
+                <div class="font-bold mt-2" style="font-size: ${baseSize * 1.1}px; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};">Phép nhân</div>
+                <div style="font-size: ${baseSize * 0.85}px; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.7; font-family: ${customFont}, ${baseFontStack};">Trung bình</div>
+              </button>
+              
+              <button onclick="startGame('divide', 'medium')" class="operation-btn p-6 rounded-2xl transition-all hover:scale-105 hover:shadow-xl" style="background: ${config.card_color || defaultConfig.card_color};">
+                <div style="font-size: ${baseSize * 2.5}px;">➗</div>
+                <div class="font-bold mt-2" style="font-size: ${baseSize * 1.1}px; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};">Phép chia</div>
+                <div style="font-size: ${baseSize * 0.85}px; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.7; font-family: ${customFont}, ${baseFontStack};">Trung bình</div>
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (gameState.screen === 'game') {
+        const q = gameState.currentQuestion;
+        
+        app.innerHTML = `
+          <div class="w-full max-w-2xl">
+            <div class="rounded-2xl p-8 shadow-2xl" style="background: ${config.card_color || defaultConfig.card_color};">
+              <div class="flex justify-between items-center mb-6">
+                <div>
+                  <span class="font-bold" style="font-size: ${baseSize * 1.1}px; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};">Điểm: </span>
+                  <span class="font-bold" style="font-size: ${baseSize * 1.5}px; color: ${config.primary_button_color || defaultConfig.primary_button_color}; font-family: ${customFont}, ${baseFontStack};">${gameState.score}</span>
+                </div>
+                <div>
+<span class="font-bold" style="font-size: ${baseSize * 0.9}px; color: ${config.text_color || defaultConfig.text_color}; opacity: 0.7; font-family: ${customFont}, ${baseFontStack};">Câu ${gameState.questionCount + 1}</span>
+                </div>
+              </div>
+              
+              <div class="text-center mb-8 ${gameState.showResult ? (gameState.isCorrect ? 'pulse-animation' : 'shake-animation') : ''}">
+                <div class="font-bold mb-6" style="font-size: ${baseSize * 3}px; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};">
+                  ${q.num1} ${q.operator} ${q.num2} = ?
+                </div>
+                
+                ${!gameState.showResult ? `
+                  <input 
+                    type="number" 
+                    id="answer-input"
+                    class="w-full text-center p-4 rounded-xl border-4 outline-none transition-all focus:scale-105"
+                    style="font-size: ${baseSize * 1.5}px; border-color: ${config.primary_button_color || defaultConfig.primary_button_color}; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};"
+                    placeholder="Nhập câu trả lời"
+                    value="${gameState.userAnswer}"
+                  />
+                ` : `
+                  <div class="p-6 rounded-xl mb-4" style="background: ${gameState.isCorrect ? '#D1FAE5' : '#FEE2E2'};">
+                    <div class="font-bold mb-2" style="font-size: ${baseSize * 1.5}px; color: ${gameState.isCorrect ? '#059669' : '#DC2626'}; font-family: ${customFont}, ${baseFontStack};">
+                      ${gameState.isCorrect ? '🎉 Chính xác!' : '❌ Sai rồi!'}
+                    </div>
+                    <div style="font-size: ${baseSize * 1.1}px; color: ${config.text_color || defaultConfig.text_color}; font-family: ${customFont}, ${baseFontStack};">
+                      Đáp án đúng: <span class="font-bold">${q.answer}</span>
+                    </div>
+                  </div>
+                `}
+              </div>
+              
+              <div class="flex gap-4">
+                ${!gameState.showResult ? `
+                  <button 
+                    onclick="submitAnswer()"
+                    class="flex-1 py-4 rounded-xl font-bold transition-all hover:scale-105 hover:shadow-lg"
+                    style="background: ${config.primary_button_color || defaultConfig.primary_button_color}; color: white; font-size: ${baseSize * 1.1}px; font-family: ${customFont}, ${baseFontStack};"
+                  >
+                    ${config.submit_button_text || defaultConfig.submit_button_text}
+                  </button>
+                ` : `
+                  <button 
+                    onclick="nextQuestion()"
+                    class="flex-1 py-4 rounded-xl font-bold transition-all hover:scale-105 hover:shadow-lg"
+style="background: ${config.primary_button_color || defaultConfig.primary_button_color}; color: white; font-size: ${baseSize * 1.1}px; font-family: ${customFont}, ${baseFontStack};"
+                  >
+                    ${config.next_button_text || defaultConfig.next_button_text}
+                  </button>
+                `}
+                
+                <button 
+                  onclick="backToMenu()"
+                  class="py-4 px-6 rounded-xl font-bold transition-all hover:scale-105 hover:shadow-lg"
+                  style="background: ${config.secondary_button_color || defaultConfig.secondary_button_color}; color: white; font-size: ${baseSize * 1.1}px; font-family: ${customFont}, ${baseFontStack};"
+                >
+                  Menu
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+        
+        const input = document.getElementById('answer-input');
+        if (input) {
+          input.focus();
+          input.addEventListener('input', (e) => {
+            gameState.userAnswer = e.target.value;
+          });
+          input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+              submitAnswer();
+            }
+          });
+        }
+      }
+    }
+
+    async function onConfigChange(config) {
+      render();
+    }
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            {
+              get: () => config.background_color || defaultConfig.background_color,
+              set: (value) => {
+                config.background_color = value;
+                window.elementSdk.setConfig({ background_color: value });
+              }
+            },
+            {
+              get: () => config.card_color || defaultConfig.card_color,
+              set: (value) => {
+                config.card_color = value;
+                window.elementSdk.setConfig({ card_color: value });
+              }
+            },
+            {
+              get: () => config.text_color || defaultConfig.text_color,
+              set: (value) => {
+                config.text_color = value;
+                window.elementSdk.setConfig({ text_color: value });
+              }
+            },
+            {
+              get: () => config.primary_button_color || defaultConfig.primary_button_color,
+              set: (value) => {
+                config.primary_button_color = value;
+                window.elementSdk.setConfig({ primary_button_color: value });
+              }
+            },
+            {
+              get: () => config.secondary_button_color || defaultConfig.secondary_button_color,
+              set: (value) => {
+                config.secondary_button_color = value;
+                window.elementSdk.setConfig({ secondary_button_color: value });
+              }
+            }
+          ],
+          borderables: [],
+          fontEditable: {
+get: () => config.font_family || defaultConfig.font_family,
+            set: (value) => {
+              config.font_family = value;
+              window.elementSdk.setConfig({ font_family: value });
+            }
+          },
+          fontSizeable: {
+            get: () => config.font_size || defaultConfig.font_size,
+            set: (value) => {
+              config.font_size = value;
+              window.elementSdk.setConfig({ font_size: value });
+            }
+          }
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ["game_title", config.game_title || defaultConfig.game_title],
+          ["start_button_text", config.start_button_text || defaultConfig.start_button_text],
+          ["submit_button_text", config.submit_button_text || defaultConfig.submit_button_text],
+          ["next_button_text", config.next_button_text || defaultConfig.next_button_text]
+        ])
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      render();
+    });
+
+    window.startGame = startGame;
+    window.submitAnswer = submitAnswer;
+    window.nextQuestion = nextQuestion;
+    window.backToMenu = backToMenu;
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9a79e074b1c00f30',t:'MTc2NDY2ODU3My4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
